@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>El Caso del "Que" — Móvil (PIA / PIS)</title>
+<style>
+:root{--bg:#071020;--card:#0b1220;--accent:#ffd166;--muted:#9aa6b2;}
+html,body{height:100%;margin:0;padding:0;background:linear-gradient(180deg,#020409 0%,var(--bg) 65%);color:#e6eef6;font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+.container{max-width:720px;margin:0 auto;padding:12px;}
+.header{display:flex;gap:12px;align-items:center;margin-top:6px;}
+.badge{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#06121a,#0c2030);display:flex;align-items:center;justify-content:center;font-size:26px;border:2px solid rgba(255,209,102,0.06);box-shadow:0 6px 20px rgba(0,0,0,0.6);}
+.title{font-size:18px;margin:0;}
+.sub{font-size:13px;color:var(--muted);margin-top:2px;}
+
+/* card */
+.card{margin-top:12px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,0.7);position:relative;border:1px solid rgba(255,255,255,0.03);}
+.tape{position:absolute;left:12px;top:12px;padding:6px 8px;border-radius:6px;background:linear-gradient(90deg,#ffd166,#f9a826);color:#222;font-weight:800;font-size:12px;transform:rotate(-8deg);}
+
+/* main UI */
+.question{font-size:17px;margin:10px 0;line-height:1.4;}
+.controls{display:flex;flex-direction:column;gap:10px;margin-top:8px;}
+.btn{appearance:none;-webkit-appearance:none;border:0;padding:12px 14px;border-radius:12px;background:linear-gradient(180deg,#0d2a3a,#06202b);color:var(--accent);font-weight:800;box-shadow:0 8px 20px rgba(0,0,0,0.5);font-size:15px;touch-action:manipulation;}
+.btn:active{transform:scale(0.995);}
+.btn.secondary{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.03);font-weight:700;}
+.btn.police{background:linear-gradient(90deg,#f6d68a,#ffd166);color:#111;font-weight:900;}
+
+/* result */
+.result{margin-top:12px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.02);border-left:4px solid var(--accent);font-size:15px;}
+.hint{color:var(--muted);font-size:14px;margin-top:8px;}
+
+/* compact sidebar info */
+.info{margin-top:12px;background:rgba(255,255,255,0.01);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.02);font-size:14px;color:var(--muted);}
+
+/* overlay spotlight (subtle) */
+.overlay{position:fixed;left:0;top:0;right:0;bottom:0;pointer-events:none;background:radial-gradient(circle at var(--mx,50%) var(--my,35%), rgba(255,240,200,0.06) 0px, rgba(255,240,200,0.02) 70px, rgba(0,0,0,0.6) 160px);mix-blend-mode:overlay;transition:background .05s linear;}
+
+/* responsive tweaks */
+@media(min-width:720px){ .container{padding:18px;} .title{font-size:20px;} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="badge">🕵️</div>
+    <div>
+      <h1 class="title">El Caso del "Que"</h1>
+      <div class="sub">Versión móvil (PIA / PIS) — Tocar para interactuar</div>
+    </div>
+  </div>
+
+  <div class="card" role="main" aria-labelledby="game-title">
+    <div class="tape">EXPEDIENTE</div>
+    <div id="sentence" class="question">Tocá <button id="start" class="btn police">Abrir expediente</button> para comenzar.</div>
+    <div id="controls" class="controls" aria-live="polite"></div>
+    <div id="result" class="result" style="display:none" aria-live="assertive"></div>
+    <div id="hint" class="hint" style="display:none"></div>
+  </div>
+
+  <div class="info" aria-hidden="false">
+    <strong>Cómo distinguir</strong><br>
+    • <strong>PIA</strong>: tiene antecedente y el nexo cumple función dentro de la proposición.<br>
+    • <strong>PIS</strong>: no tiene antecedente; la proposición actúa como <em>sustantivo</em> (suj/OD).<br>
+    • Pruebas: reemplazo por "el cual" (PIA) / tachar el nexo al bajar la proposición (PIS).
+  </div>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<script>
+// Casos (basados en tus PDF)
+const cases = [
+  {sent:'La chica que pasó recién es mi hermana.',meta:'PIA',hint:'Tiene antecedente ("La chica").'},
+  {sent:'Sé que vendrás mañana.',meta:'PIS',hint:'Introduce proposición que funciona como OD.'},
+  {sent:'El libro que compré está en la mesa.',meta:'PIA',hint:'Antecedente: "El libro".'},
+  {sent:'Me dijo que no viniera.',meta:'PIS',hint:'Nexo subordinante; la proposición actúa como OD.'},
+  {sent:'Los alumnos que estudiaron aprobaron.',meta:'PIA',hint:'Especifica quiénes aprobaron.'},
+  {sent:'Lo que dijiste es importante.',meta:'PIS',hint:'Funciona como sujeto.'},
+  {sent:'El que llegó primero ganó.',meta:'PIA',hint:'Antecedente implícito ("el").'}
+];
+
+let idx = 0;
+const sentenceEl = document.getElementById('sentence');
+const controlsEl = document.getElementById('controls');
+const resultEl = document.getElementById('result');
+const hintEl = document.getElementById('hint');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start');
+
+// Audio: short tones using WebAudio (keeps small footprint)
+const AudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function tone(freq,dur=0.09){
+  try{
+    const t=AudioCtx.currentTime;
+    const o=AudioCtx.createOscillator();
+    const g=AudioCtx.createGain();
+    o.frequency.setValueAtTime(freq,t);
+    o.type='sine';
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.exponentialRampToValueAtTime(0.07,t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(AudioCtx.destination);
+    o.start(t); o.stop(t+dur+0.01);
+  }catch(e){}
+}
+
+function playClick(){ tone(900,0.08); }
+function playWin(){ tone(880,0.18); setTimeout(()=>tone(660,0.18),80); }
+
+// Accessibility: announce result
+function announce(text){ if ('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(text); u.lang='es-AR'; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } }
+
+function showCase(i){
+  const c = cases[i];
+  sentenceEl.innerHTML = c.sent.replace(/(que|qué)/ig, '<mark style="background:rgba(255,209,102,0.18);padding:2px;border-radius:4px;">$&</mark>');
+  controlsEl.innerHTML='';
+  resultEl.style.display='none';
+  hintEl.style.display='none';
+
+  // Q1: Antecedente?
+  const yes = document.createElement('button'); yes.className='btn police'; yes.textContent='¿Tiene antecedente? (sí)';
+  yes.onclick = ()=>{ playClick(); conclude('PIA','Tiene antecedente. El nexo cumple función interna.'); };
+  const no = document.createElement('button'); no.className='btn'; no.textContent='¿Tiene antecedente? (no)';
+  no.onclick = ()=>{ playClick(); question2(); };
+
+  const hintBtn = document.createElement('button'); hintBtn.className='btn secondary'; hintBtn.textContent='Mostrar pista';
+  hintBtn.onclick = ()=>{ playClick(); hintEl.textContent = c.hint; hintEl.style.display='block'; announce(c.hint); };
+
+  controlsEl.appendChild(yes); controlsEl.appendChild(no); controlsEl.appendChild(hintBtn);
+  pulseOverlay();
+}
+
+function question2(){
+  controlsEl.innerHTML='';
+  const s = document.createElement('button'); s.className='btn police'; s.textContent='¿Funciona como sustantivo (suj/OD)? (sí)';
+  s.onclick = ()=>{ playClick(); conclude('PIS','La proposición funciona como sustantivo → PIS.'); };
+  const n = document.createElement('button'); n.className='btn'; n.textContent='¿Funciona como sustantivo? (no)';
+  n.onclick = ()=>{ playClick(); conclude('PIA','No funciona como sustantivo y el nexo cumple función → PIA.'); };
+  const back = document.createElement('button'); back.className='btn secondary'; back.textContent='← Volver';
+  back.onclick = ()=>{ playClick(); showCase(idx); };
+
+  controlsEl.appendChild(s); controlsEl.appendChild(n); controlsEl.appendChild(back);
+  pulseOverlay();
+}
+
+function conclude(type, reason){
+  resultEl.style.display='block';
+  resultEl.innerHTML = '<strong>Diagnóstico:</strong> <span style="color:'+(type==='PIA'? '#6ec6ff':'#ffd166')+';font-weight:800">'+type+'</span><div style="margin-top:8px;color:var(--muted)">'+reason+'</div>';
+  const explanation = type==='PIA' ? 'PIA: tiene antecedente y nexo con función dentro de la proposición.' : 'PIS: no tiene antecedente; la proposición actúa como sustantivo (suj/OD).';
+  const ex = document.createElement('div'); ex.className='hint'; ex.textContent = explanation; resultEl.appendChild(ex);
+  playWin();
+  announce(type + '. ' + explanation);
+
+  controlsEl.innerHTML='';
+  const next = document.createElement('button'); next.className='btn police'; next.textContent='Siguiente';
+  next.onclick = ()=>{ playClick(); idx = (idx+1)%cases.length; showCase(idx); };
+  const repeat = document.createElement('button'); repeat.className='btn secondary'; repeat.textContent='Repetir';
+  repeat.onclick = ()=>{ playClick(); showCase(idx); };
+  controlsEl.appendChild(next); controlsEl.appendChild(repeat);
+  pulseOverlay();
+  cameraFlash();
+}
+
+function pulseOverlay(){ overlay.style.setProperty('--mx', Math.random()*80+'%'); overlay.style.setProperty('--my', Math.random()*60+'%'); overlay.style.transition='background 0.6s ease'; }
+function cameraFlash(){ overlay.style.transition='none'; overlay.style.setProperty('--mx','50%'); overlay.style.setProperty('--my','35%'); setTimeout(()=> overlay.style.transition='background 0.6s ease',10); }
+
+startBtn.addEventListener('click', ()=>{ if (AudioCtx.state === 'suspended') AudioCtx.resume(); idx=0; showCase(0); playClick(); setTimeout(()=>tone(540,0.09),120); });
+
+// touch handling to update spotlight position smoothly
+document.addEventListener('touchmove', (e)=>{ if(e.touches && e.touches[0]){ overlay.style.setProperty('--mx', (e.touches[0].clientX/window.innerWidth*100)+'%'); overlay.style.setProperty('--my', (e.touches[0].clientY/window.innerHeight*100)+'%'); } });
+
+// init placeholder
+sentenceEl.textContent = 'Tocá "Abrir expediente" para comenzar.';
+</script>
+</body>
+</html>
